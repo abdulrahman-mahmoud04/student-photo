@@ -1,10 +1,10 @@
 /* كاش بسيط بيخلّي الصفحة تفتح أوفلاين بعد أول زيارة.
    لو عدّلت الموقع وغيّرت رقم النسخة، الكاش القديم بيتمسح. */
-var CACHE='exam-photo-v3';
+var CACHE='exam-photo-v4';
 
 self.addEventListener('install',function(e){
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(['./index.html']);}).catch(function(){}));
+  e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png']);}).catch(function(){}));
 });
 self.addEventListener('activate',function(e){
   e.waitUntil(caches.keys().then(function(ks){
