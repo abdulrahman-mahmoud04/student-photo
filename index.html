@@ -1157,42 +1157,109 @@ function mountCardModule(){
     mirrorCardProgress();
   }catch(e){S.cp=null;}
 }
-/* لو الطالب رفع سكان أو سكرين شوت للبطاقة على صفحة بيضا، الكشف بيرجع إطار احتياطي
-   بياخد الصفحة كلها. هنا بنقصّ على حدود المحتوى ونوسّعها لنسبة البطاقة. */
-function scanBBox(img){
-  var sc=Math.min(1,1200/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));
-  var w=Math.round((img.naturalWidth||img.width)*sc), h=Math.round((img.naturalHeight||img.height)*sc);
-  var cv=document.createElement('canvas');cv.width=w;cv.height=h;
-  var cx=cv.getContext('2d');cx.drawImage(img,0,0,w,h);
-  var d;
-  try{d=cx.getImageData(0,0,w,h).data;}catch(e){return null;}
-  function patch(x0,y0){var r=0,g=0,b=0,n=0;
-    for(var y=y0;y<y0+8&&y<h;y++)for(var x=x0;x<x0+8&&x<w;x++){var i=(y*w+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
-    return [r/n,g/n,b/n];}
-  var c1=patch(0,0),c2=patch(w-8,0),c3=patch(0,h-8),c4=patch(w-8,h-8);
-  var bg=[0,1,2].map(function(k){return (c1[k]+c2[k]+c3[k]+c4[k])/4;});
-  var minX=w,minY=h,maxX=-1,maxY=-1;
-  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
-    var i=(y*w+x)*4;
-    if(Math.abs(d[i]-bg[0])>12||Math.abs(d[i+1]-bg[1])>12||Math.abs(d[i+2]-bg[2])>12){
-      if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
-    }
-  }
-  if(maxX<0)return null;
-  return {x:minX/sc,y:minY/sc,w:(maxX-minX+1)/sc,h:(maxY-minY+1)/sc,W:w/sc,H:h/sc};
+/* ---- كشف حدود البطاقة: بنقيّم كل مرشح بالمساحة والاستقامة وقربه من نسبة البطاقة ---- */
+var CARD_ASPECT=1.5862;
+function polyArea(pts){var a=0;for(var i=0;i<pts.length;i++){var j=(i+1)%pts.length;a+=pts[i][0]*pts[j][1]-pts[j][0]*pts[i][1];}return Math.abs(a/2);}
+function quadScore(pts,W,H){
+  var area=polyArea(pts), frame=W*H;
+  var ar=area/frame;
+  if(ar<0.02)return {s:0};
+  var d01=Math.hypot(pts[1][0]-pts[0][0],pts[1][1]-pts[0][1]);
+  var d12=Math.hypot(pts[2][0]-pts[1][0],pts[2][1]-pts[1][1]);
+  var d23=Math.hypot(pts[3][0]-pts[2][0],pts[3][1]-pts[2][1]);
+  var d30=Math.hypot(pts[0][0]-pts[3][0],pts[0][1]-pts[3][1]);
+  var w=(d01+d23)/2, h=(d12+d30)/2;
+  if(w<8||h<8)return {s:0};
+  var asp=w/h; if(asp<1)asp=1/asp;
+  var aspErr=Math.abs(asp-CARD_ASPECT)/CARD_ASPECT;
+  var minX=Math.min(pts[0][0],pts[1][0],pts[2][0],pts[3][0]),maxX=Math.max(pts[0][0],pts[1][0],pts[2][0],pts[3][0]);
+  var minY=Math.min(pts[0][1],pts[1][1],pts[2][1],pts[3][1]),maxY=Math.max(pts[0][1],pts[1][1],pts[2][1],pts[3][1]);
+  var bbox=Math.max(1,(maxX-minX)*(maxY-minY));
+  var rect=Math.min(1,area/bbox);
+  var s=Math.pow(rect,1.2)*Math.exp(-6*aspErr)*(0.5+0.5*Math.min(1,ar*4));
+  return {s:s,area:ar,asp:asp,rect:rect,err:aspErr};
 }
-function fallbackQuadFromScan(img){
-  var b=scanBBox(img);
-  if(!b)return null;
-  var asp=1.5852;
-  var marginX=b.W-b.w, marginY=b.H-b.h;
-  if(marginX/b.W<0.06&&marginY/b.H<0.06)return null;   // مفيش هوامش، سيب الإطار الاحتياطي
-  var cx=b.x+b.w/2, cy=b.y+b.h/2, w=b.w*1.02, h=w/asp;
-  if(h<b.h*1.02){h=b.h*1.02;w=h*asp;}
-  if(w>b.W){w=b.W;h=w/asp;}
-  if(h>b.H){h=b.H;w=h*asp;}
-  var x=Math.max(0,Math.min(b.W-w,cx-w/2)), y=Math.max(0,Math.min(b.H-h,cy-h/2));
-  return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+function orderQuad(pts){
+  var c=[0,1].map(function(k){return pts.reduce(function(a,p){return a+p[k];},0)/pts.length;});
+  return pts.slice().sort(function(a,b){return Math.atan2(a[1]-c[1],a[0]-c[0])-Math.atan2(b[1]-c[1],b[0]-c[0]);});
+}
+async function smartCardQuad(img){
+  var FW=img.naturalWidth||img.width, FH=img.naturalHeight||img.height;
+  var frame=[[0,0],[FW,0],[FW,FH],[0,FH]];
+  var frameScore=quadScore(frame,FW,FH).s;
+  var cv;
+  try{cv=await window.CardPage.loadOpenCV('card-page/vendor/opencv.js');}catch(e){return null;}
+  var maxS=1000, sc=Math.min(1,maxS/Math.max(FW,FH));
+  var w=Math.max(1,Math.round(FW*sc)), h=Math.max(1,Math.round(FH*sc));
+  var cnv=document.createElement('canvas');cnv.width=w;cnv.height=h;
+  cnv.getContext('2d').drawImage(img,0,0,w,h);
+  var src=cv.imread(cnv);
+  var gray=new cv.Mat(), blur=new cv.Mat();
+  cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+  cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+  var cands=[];
+  function collect(bin){
+    var cont=new cv.MatVector(), hier=new cv.Mat();
+    cv.findContours(bin,cont,hier,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+    for(var i=0;i<cont.size();i++){
+      var c=cont.get(i);
+      if(cv.contourArea(c)<w*h*0.02){c.delete();continue;}
+      var peri=cv.arcLength(c,true);
+      for(var e=0;e<2;e++){
+        var ap=new cv.Mat();
+        cv.approxPolyDP(c,ap,(e?0.04:0.02)*peri,true);
+        if(ap.rows===4&&cv.isContourConvex(ap)){
+          var pts=[];
+          for(var k=0;k<4;k++)pts.push([ap.intAt(k,0)/sc,ap.intAt(k,1)/sc]);
+          cands.push(orderQuad(pts));
+        }
+        ap.delete();
+      }
+      c.delete();
+    }
+    cont.delete();hier.delete();
+  }
+  var e1=new cv.Mat(), e2=new cv.Mat(), ad=new cv.Mat();
+  cv.Canny(blur,e1,50,150); cv.Canny(blur,e2,25,80);
+  cv.adaptiveThreshold(blur,ad,255,cv.ADAPTIVE_THRESH_GAUSSIAN_C,cv.THRESH_BINARY,21,6);
+  collect(e1); collect(e2); collect(ad);
+  e1.delete();e2.delete();ad.delete();blur.delete();gray.delete();src.delete();
+  cands.push(frame);
+  return {cands:cands,frame:frame,frameScore:frameScore,W:FW,H:FH};
+}
+function pickQuad(cand){
+  var best=null,bestS=0,bestSrc='';
+  for(var i=0;i<cand.cands.length;i++){
+    var q=cand.cands[i];
+    var r=quadScore(q,cand.W,cand.H);
+    var src=(q===cand.frame)?'frame':'detected';
+    // لو الأركان قريبة من حدود الصورة، اعتبرها الصورة نفسها
+    if(src==='detected'){
+      var near=0,cs=[[0,0],[cand.W,0],[cand.W,cand.H],[0,cand.H]];
+      for(var k=0;k<4;k++){
+        if(Math.hypot(q[k][0]-cs[k][0],q[k][1]-cs[k][1])<0.04*Math.max(cand.W,cand.H))near++;
+      }
+      if(near>=3){q=cand.frame;src='frame';r=quadScore(q,cand.W,cand.H);}
+    }
+    if(r.s>bestS){bestS=r.s;best=q;bestSrc=src;}
+  }
+  if(!best||bestS<0.22)return null;
+  if(bestSrc==='frame'){
+    var fa=cand.W/cand.H; if(fa<1)fa=1/fa;
+    if(Math.abs(fa-CARD_ASPECT)/CARD_ASPECT>0.10)return null;  // الصورة مش بنسبة بطاقة، يعني الكشف فشل
+  }
+  return {quad:best,score:bestS,src:bestSrc};
+}
+function closeCardEditor(el){
+  var ed=el.querySelector('.cp-editor');
+  if(!ed||ed.hidden)return;
+  var b=ed.querySelector('.cp-link');
+  if(b)b.click();
+}
+function cardNote(msg){
+  var t=$('cardProgT');if(t)t.textContent=msg;
+  $('cardProg').classList.add('show','warn');
+  addChk($('cardChecks'),'warn','تأكيد الإطار',msg);
 }
 function fixCardInputs(el){
   el.addEventListener('change',function(ev){
@@ -1212,20 +1279,17 @@ function fixCardInputs(el){
       return;
     }
     loadImgFromFile(f).then(function(img){
-      var FW=img.naturalWidth||img.width, FH=img.naturalHeight||img.height;
       return S.cp.setImage(side,f).then(function(res){
-        var q=res&&res.quad?res.quad.map(function(pt){return Array.isArray(pt)?pt:[pt.x,pt.y];}):null;
-        var big=res&&res.method==='fallback';
-        if(q&&q.length===4){
-          var a=0;
-          for(var i=0;i<4;i++){var j=(i+1)%4;a+=q[i][0]*q[j][1]-q[j][0]*q[i][1];}
-          if(Math.abs(a/2)>0.9*FW*FH)big=true;
-        }
-        if(big){
-          var nb=fallbackQuadFromScan(img);
-          if(nb)return S.cp.setQuad(side,nb);
-        }
-        return res;
+        var modQ=res&&res.quad?res.quad.map(function(pt){return Array.isArray(pt)?pt:[pt.x,pt.y];}):null;
+        return smartCardQuad(img).then(function(cand){
+          if(cand&&modQ&&modQ.length===4)cand.cands.push(modQ);
+          var found=cand?pickQuad(cand):null;
+          if(!found){
+            cardNote('مش عارفين نحدد حدود البطاقة في الصورة دي لوحدنا. اسحب الأركان الأربعة على حدود البطاقة، وبعدها اضغط «تطبيق».');
+            return;
+          }
+          return S.cp.setQuad(side,found.quad).then(function(){closeCardEditor(el);});
+        });
       });
     }).catch(function(){
       var m='مش عارفين نقرا الصورة دي. جرّب JPG أو PNG.';
@@ -1234,10 +1298,6 @@ function fixCardInputs(el){
       addChk($('cardChecks'),'err','مشكلة في صورة البطاقة',m);
     });
   },true);
-  [].forEach.call(el.querySelectorAll('input.cp-file'),function(i){
-    i.removeAttribute('capture');
-    i.setAttribute('accept','image/jpeg,image/png,image/webp,image/heic,image/heif,image/*');
-  });
 }
 function mirrorCardProgress(){
   var st=document.querySelector('#cardPageRoot .cp-status');
