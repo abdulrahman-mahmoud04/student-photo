@@ -1281,7 +1281,7 @@ function fixCardInputs(el){
     }
     loadImgFromFile(f).then(function(img){
       return S.cp.setImage(side,f).then(function(res){
-        var modQ=res&&res.quad?res.quad.map(function(pt){return Array.isArray(pt)?pt:[pt.x,pt.y];}):null;
+        var modQ=(res&&res.quad&&res.method!=='fallback')?res.quad.map(function(pt){return Array.isArray(pt)?pt:[pt.x,pt.y];}):null;
         return smartCardQuad(img).then(function(cand){
           if(cand&&modQ&&modQ.length===4)cand.cands.push(modQ);
           var found=cand?pickQuad(cand):null;
