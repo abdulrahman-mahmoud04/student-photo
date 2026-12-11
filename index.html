@@ -1252,9 +1252,10 @@ function pickQuad(cand){
 }
 function closeCardEditor(el){
   var ed=el.querySelector('.cp-editor');
-  if(!ed||ed.hidden)return;
-  var b=ed.querySelector('.cp-link');
-  if(b)b.click();
+  if(ed&&!ed.hidden){var b=ed.querySelector('.cp-link');if(b)b.click();}
+  var st=el.querySelector('.cp-status');
+  if(st)st.textContent='';
+  var pr=$('cardProg');if(pr)pr.classList.remove('show','warn');
 }
 function cardNote(msg){
   var t=$('cardProgT');if(t)t.textContent=msg;
