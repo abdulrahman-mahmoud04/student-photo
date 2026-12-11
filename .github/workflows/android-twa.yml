@@ -31,12 +31,20 @@ jobs:
         run: |
           set -e
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          sudo chown -R "$(id -u):$(id -g)" "$SDK" || true
+          SM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager: $SM"
+          test -n "$SM"
+          mkdir -p "$SDK/bin"
+          if [ ! -e "$SDK/bin/sdkmanager" ]; then ln -s "$SM" "$SDK/bin/sdkmanager"; fi
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          yes | "$SM" --install "platforms;android-36" "build-tools;36.1.0" > "$RUNNER_TEMP/sdk.log" 2>&1 || true
+          tail -6 "$RUNNER_TEMP/sdk.log" || true
+          if [ ! -x "$SDK/build-tools/36.1.0/zipalign" ]; then echo "build-tools 36.1.0 missing"; tail -40 "$RUNNER_TEMP/sdk.log"; exit 1; fi
+          if [ ! -d "$SDK/platforms/android-36" ]; then echo "platform android-36 missing"; tail -40 "$RUNNER_TEMP/sdk.log"; exit 1; fi
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          ls "$SDK" | head -20
-          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          fi
+          ls "$SDK/build-tools" "$SDK/platforms"
 
       - name: Install bubblewrap
         run: npm install -g @bubblewrap/cli
@@ -130,6 +138,9 @@ jobs:
         run: |
           set -e
           cd "$RUNNER_TEMP/twa"
+          sed -i 's/jcenter()/mavenCentral()/g' build.gradle
+          printf '\nandroid.suppressUnsupportedCompileSdk=36\n' >> gradle.properties
+          cat gradle.properties
           bubblewrap build --skipPwaValidation --config "$RUNNER_TEMP/bw-config.json" 2>&1 | tee "$RUNNER_TEMP/build.log"
           ls -la
           APK=$(ls app-release-signed.apk 2>/dev/null | head -1)
