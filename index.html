@@ -15,7 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="السالكين">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="card-page/card-page.css">
+<link rel="stylesheet" href="card-page/card-page.css?v=6">
 <style>
 @font-face{
   font-family:'Cairo';font-style:normal;font-weight:400 900;font-display:swap;
@@ -436,7 +436,7 @@ footer b{color:#3d4d5c}
   </footer>
 </div>
 <script src="vendor/jszip.min.js"></script>
-<script src="card-page/card-page.js"></script>
+<script src="card-page/card-page.js?v=6"></script>
 <script>
 (function(){
 'use strict';
@@ -1571,8 +1571,19 @@ function init(){
   mountCardModule();
   fieldMsgs();refreshAll();
   try{
-    if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))
+    if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){
       navigator.serviceWorker.register('sw.js').catch(function(){});
+      // لما عامل الخدمة الجديد يمسك الصفحة، نعمل تحديث واحد تلقائي
+      // عشان الصفحة اللي اتفتحت بنسخة قديمة تشتغل على النسخة الجديدة.
+      var hadController=!!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange',function(){
+        // بنعمل الريلود بس لو الصفحة كانت ماسكة نسخة قديمة من الأول،
+        // عشان أول زيارة ما تعملش ريفريش زيادة.
+        if(!hadController||window.__swReloaded)return;
+        window.__swReloaded=true;
+        location.reload();
+      });
+    }
   }catch(e){}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
