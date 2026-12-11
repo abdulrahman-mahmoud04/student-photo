@@ -1,0 +1,93 @@
+/* card-page.css — styles for the card-page module (Arabic RTL, mobile first) */
+.cp {
+  --cp-bg: #ffffff;
+  --cp-ink: #14202b;
+  --cp-muted: #5b6b7a;
+  --cp-line: #dbe3ea;
+  --cp-brand: #0f7a5f;
+  --cp-brand-ink: #ffffff;
+  --cp-soft: #f4f7f9;
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif;
+  color: var(--cp-ink);
+  background: var(--cp-bg);
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.cp *, .cp *::before, .cp *::after { box-sizing: border-box; }
+.cp-note {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--cp-muted);
+  background: var(--cp-soft);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.cp-sides { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+@media (max-width: 420px) { .cp-sides { grid-template-columns: 1fr; } }
+.cp-slot {
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  padding: 10px;
+  background: #fff;
+}
+.cp-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.cp-slot-title { font-weight: 700; font-size: 14px; }
+.cp-link {
+  border: 0; background: none; color: var(--cp-muted);
+  font: inherit; font-size: 12.5px; cursor: pointer; padding: 4px 2px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.cp-slot-empty { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.cp-slot.has-image .cp-slot-empty { display: none; }
+.cp-slot-filled { display: none; gap: 8px; }
+.cp-slot.has-image .cp-slot-filled { display: flex; flex-direction: column; }
+.cp-slot:not(.has-image) .cp-link { visibility: hidden; }
+.cp-hint { font-size: 11.5px; color: var(--cp-muted); line-height: 1.5; }
+.cp-file { display: none; }
+.cp-thumb {
+  width: 100%; height: auto; display: block;
+  border-radius: 10px; border: 1px solid var(--cp-line);
+  background: #eef2f5;
+}
+.cp-badge {
+  font-size: 11.5px; color: #8a4b00; background: #fff4e5;
+  border-radius: 8px; padding: 5px 8px; line-height: 1.45;
+}
+.cp-badge[hidden] { display: none; }
+.cp-btn {
+  appearance: none; border: 1px solid var(--cp-line); background: #fff;
+  color: var(--cp-ink); font: inherit; font-size: 14px; font-weight: 600;
+  border-radius: 12px; padding: 11px 14px; cursor: pointer; min-height: 44px;
+}
+.cp-btn:active { transform: translateY(1px); }
+.cp-btn.cp-primary { background: var(--cp-brand); border-color: var(--cp-brand); color: var(--cp-brand-ink); }
+.cp-btn[disabled] { opacity: .45; cursor: default; }
+.cp-btn.cp-small { font-size: 12.5px; padding: 8px 10px; min-height: 38px; }
+.cp-editor {
+  margin-top: 14px; border: 1px solid var(--cp-line); border-radius: 14px;
+  padding: 10px; background: #fff;
+}
+.cp-editor[hidden] { display: none; }
+.cp-editor-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cp-editor-title { font-weight: 700; font-size: 13.5px; }
+.cp-stage { display: flex; justify-content: center; background: #0d1418; border-radius: 10px; overflow: hidden; }
+.cp-overlay { display: block; touch-action: none; cursor: crosshair; }
+.cp-tip { margin: 8px 2px; font-size: 12px; color: var(--cp-muted); }
+.cp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cp-rot { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--cp-muted); flex: 1 1 180px; }
+.cp-rot input[type="range"] { flex: 1; accent-color: var(--cp-brand); min-width: 90px; }
+.cp-rot-out { font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; color: var(--cp-ink); }
+.cp-result { margin-top: 16px; }
+.cp-result-head { font-weight: 700; font-size: 13.5px; margin-bottom: 8px; }
+.cp-page-wrap {
+  border: 1px solid var(--cp-line); border-radius: 12px; background: #eef2f5;
+  padding: 8px; display: flex; justify-content: center;
+}
+.cp-page { width: 100%; height: auto; max-width: 520px; display: block; background: #fff; box-shadow: 0 1px 6px rgba(15, 26, 36, .12); }
+.cp-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.cp-status { font-size: 12.5px; color: var(--cp-muted); line-height: 1.4; }
+.cp-busy { cursor: progress; }
+.cp-busy .cp-btn { pointer-events: none; opacity: .6; }
