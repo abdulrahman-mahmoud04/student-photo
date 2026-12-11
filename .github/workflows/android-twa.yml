@@ -68,14 +68,15 @@ jobs:
             echo "KEY_PASS=$KEY_IN" >> "$GITHUB_ENV"
             echo "USING_EXISTING_KEY=yes" >> "$GITHUB_ENV"
           else
-            KSP=$(openssl rand -hex 16)
-            KKP=$(openssl rand -hex 16)
+            # PKCS12 uses one password for the store and the key: keytool ignores a
+            # different -keypass, so apksigner would be handed a password that never worked.
+            KSP=$(openssl rand -hex 24)
             echo "KS_PASS=$KSP" >> "$GITHUB_ENV"
-            echo "KEY_PASS=$KKP" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$KSP" >> "$GITHUB_ENV"
             echo "USING_EXISTING_KEY=no" >> "$GITHUB_ENV"
             keytool -genkeypair -v -keystore "$RUNNER_TEMP/android.keystore" -alias android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KSP" -keypass "$KKP" \
+              -keyalg RSA -keysize 2048 -validity 10000 -storetype PKCS12 \
+              -storepass "$KSP" -keypass "$KSP" \
               -dname "CN=Alsalkeen, OU=Student Tools, O=Alsalkeen, L=Cairo, C=EG"
           fi
 
