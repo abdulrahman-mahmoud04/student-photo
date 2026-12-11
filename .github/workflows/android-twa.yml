@@ -60,9 +60,16 @@ jobs:
           KS_B64: ${{ inputs.keystore_b64 }}
           KS_IN: ${{ inputs.keystore_pass }}
           KEY_IN: ${{ inputs.key_pass }}
+          KS_COMMITTED_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: |
           set -e
-          if [ -n "$KS_B64" ]; then
+          if [ -f twa/alsalkeen-signing.jks ] && [ -n "$KS_COMMITTED_PASS" ]; then
+            cp twa/alsalkeen-signing.jks "$RUNNER_TEMP/android.keystore"
+            echo "KS_PASS=$KS_COMMITTED_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$KS_COMMITTED_PASS" >> "$GITHUB_ENV"
+            echo "USING_EXISTING_KEY=yes" >> "$GITHUB_ENV"
+            echo "Using the keystore committed in the repository, password from the KEYSTORE_PASS secret."
+          elif [ -n "$KS_B64" ]; then
             printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             echo "KS_PASS=$KS_IN" >> "$GITHUB_ENV"
             echo "KEY_PASS=$KEY_IN" >> "$GITHUB_ENV"
@@ -102,8 +109,8 @@ jobs:
             "maskableIconUrl": "https://alsalkeen.vercel.app/icons/icon-512-maskable.png",
             "splashScreenFadeOutDuration": 300,
             "signingKey": { "path": "./android.keystore", "alias": "android" },
-            "appVersionName": "1.0.0",
-            "appVersionCode": 1,
+            "appVersionName": "1.0.${{ github.run_number }}",
+            "appVersionCode": ${{ github.run_number }},
             "shortcuts": [],
             "generatorApp": "bubblewrap-cli",
             "webManifestUrl": "https://alsalkeen.vercel.app/manifest.webmanifest",
