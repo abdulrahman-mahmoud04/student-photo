@@ -1,0 +1,153 @@
+name: Build Android TWA
+
+on:
+  workflow_dispatch:
+    inputs:
+      keystore_b64:
+        description: 'base64 of an existing keystore (leave empty to generate a new one)'
+        required: false
+      keystore_pass:
+        description: 'keystore password for keystore_b64'
+        required: false
+      key_pass:
+        description: 'key password for keystore_b64'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install bubblewrap
+        run: npm install -g @bubblewrap/cli
+
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ inputs.keystore_b64 }}
+          KS_IN: ${{ inputs.keystore_pass }}
+          KEY_IN: ${{ inputs.key_pass }}
+        run: |
+          set -e
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
+            echo "KS_PASS=$KS_IN" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$KEY_IN" >> "$GITHUB_ENV"
+            echo "USING_EXISTING_KEY=yes" >> "$GITHUB_ENV"
+          else
+            KSP=$(openssl rand -hex 16)
+            KKP=$(openssl rand -hex 16)
+            echo "KS_PASS=$KSP" >> "$GITHUB_ENV"
+            echo "KEY_PASS=$KKP" >> "$GITHUB_ENV"
+            echo "USING_EXISTING_KEY=no" >> "$GITHUB_ENV"
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/android.keystore" -alias android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KSP" -keypass "$KKP" \
+              -dname "CN=Alsalkeen, OU=Student Tools, O=Alsalkeen, L=Cairo, C=EG"
+          fi
+
+      - name: Write twa-manifest.json
+        run: |
+          cat > "$RUNNER_TEMP/twa-manifest.json" <<'JSON'
+          {
+            "packageId": "app.vercel.alsalkeen.twa",
+            "host": "alsalkeen.vercel.app",
+            "name": "السالكين — صورة البطاقة والرقم القومي",
+            "launcherName": "السالكين",
+            "display": "standalone",
+            "themeColor": "#ffffff",
+            "themeColorDark": "#000000",
+            "navigationColor": "#ffffff",
+            "navigationColorDark": "#000000",
+            "navigationDividerColor": "#ffffff",
+            "navigationDividerColorDark": "#000000",
+            "backgroundColor": "#f5f6fa",
+            "enableNotifications": false,
+            "startUrl": "/",
+            "iconUrl": "https://alsalkeen.vercel.app/icons/icon-512.png",
+            "maskableIconUrl": "https://alsalkeen.vercel.app/icons/icon-512-maskable.png",
+            "splashScreenFadeOutDuration": 300,
+            "signingKey": { "path": "./android.keystore", "alias": "android" },
+            "appVersionName": "1.0.0",
+            "appVersionCode": 1,
+            "shortcuts": [],
+            "generatorApp": "bubblewrap-cli",
+            "webManifestUrl": "https://alsalkeen.vercel.app/manifest.webmanifest",
+            "fallbackType": "customtabs",
+            "features": {},
+            "alphaDependencies": { "enabled": false },
+            "enableSiteSettingsShortcut": true,
+            "isChromeOSOnly": false,
+            "isMetaQuest": false,
+            "fullScopeUrl": "https://alsalkeen.vercel.app/",
+            "minSdkVersion": 21,
+            "orientation": "portrait",
+            "fingerprints": [],
+            "additionalTrustedOrigins": [],
+            "retainedBundles": []
+          }
+          JSON
+
+      - name: Bubblewrap build
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KS_PASS }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEY_PASS }}
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/twa"
+          cd "$RUNNER_TEMP/twa"
+          cp "$RUNNER_TEMP/twa-manifest.json" .
+          cp "$RUNNER_TEMP/android.keystore" .
+          bubblewrap build --skipPwaValidation
+          ls -la
+          APK=$(ls app-release-signed.apk app-release.apk 2>/dev/null | head -1)
+          echo "APK=$RUNNER_TEMP/twa/$APK" >> "$GITHUB_ENV"
+          cp "$APK" "$RUNNER_TEMP/alsalkeen.apk"
+
+      - name: Certificate fingerprint
+        run: |
+          set -e
+          keytool -printcert -jarfile "$RUNNER_TEMP/alsalkeen.apk" | tee "$RUNNER_TEMP/cert.txt"
+          SHA=$(grep -m1 'SHA256:' "$RUNNER_TEMP/cert.txt" | sed 's/.*SHA256: //')
+          echo "SHA256=$SHA" >> "$GITHUB_ENV"
+          echo "Signing certificate SHA-256: $SHA"
+
+      - name: Keep the signing key safe
+        if: env.USING_EXISTING_KEY == 'no'
+        run: |
+          mkdir -p "$RUNNER_TEMP/key"
+          cp "$RUNNER_TEMP/android.keystore" "$RUNNER_TEMP/key/android.keystore"
+          printf '%s\n%s\n' "$KS_PASS" "$KEY_PASS" > "$RUNNER_TEMP/key/passwords.txt"
+          echo "keystore password: $KS_PASS" >> "$RUNNER_TEMP/key/passwords.txt"
+          echo "key password: $KEY_PASS" >> "$RUNNER_TEMP/key/passwords.txt"
+
+      - name: Upload signing key artifact
+        if: env.USING_EXISTING_KEY == 'no'
+        uses: actions/upload-artifact@v4
+        with:
+          name: twa-signing-key
+          path: ${{ runner.temp }}/key/
+          retention-days: 2
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="twa-v1.0.0-${{ github.run_number }}"
+          gh release create "$TAG" "$RUNNER_TEMP/alsalkeen.apk#alsalkeen.apk" \
+            --title "السالكين Android package v1.0.0" \
+            --notes "Signed TWA APK for https://alsalkeen.vercel.app. Package app.vercel.alsalkeen.twa, version code 1. Signing SHA-256: ${{ env.SHA256 }}"
+          echo "RELEASE_URL=https://github.com/${{ github.repository }}/releases/download/$TAG/alsalkeen.apk" >> "$GITHUB_ENV"
+          echo "RELEASE_URL=https://github.com/${{ github.repository }}/releases/download/$TAG/alsalkeen.apk"
+          ls -la "$RUNNER_TEMP/alsalkeen.apk"
