@@ -41,6 +41,12 @@ jobs:
       - name: Install bubblewrap
         run: npm install -g @bubblewrap/cli
 
+      - name: Point bubblewrap at the preinstalled JDK and SDK
+        run: |
+          set -e
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > "$RUNNER_TEMP/bw-config.json"
+          cat "$RUNNER_TEMP/bw-config.json"
+
       - name: Prepare signing key
         env:
           KS_B64: ${{ inputs.keystore_b64 }}
@@ -107,20 +113,27 @@ jobs:
           }
           JSON
 
-      - name: Bubblewrap build
-        env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KS_PASS }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEY_PASS }}
+      - name: Generate the Android project
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/twa"
           cd "$RUNNER_TEMP/twa"
           cp "$RUNNER_TEMP/twa-manifest.json" .
           cp "$RUNNER_TEMP/android.keystore" .
-          bubblewrap build --skipPwaValidation
+          bubblewrap update --skipVersionUpgrade --appVersionName 1.0.0 --config "$RUNNER_TEMP/bw-config.json"
           ls -la
-          APK=$(ls app-release-signed.apk app-release.apk 2>/dev/null | head -1)
-          echo "APK=$RUNNER_TEMP/twa/$APK" >> "$GITHUB_ENV"
+
+      - name: Bubblewrap build
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KS_PASS }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEY_PASS }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP/twa"
+          bubblewrap build --skipPwaValidation --config "$RUNNER_TEMP/bw-config.json" 2>&1 | tee "$RUNNER_TEMP/build.log"
+          ls -la
+          APK=$(ls app-release-signed.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then echo "no signed apk produced"; tail -80 "$RUNNER_TEMP/build.log"; exit 1; fi
           cp "$APK" "$RUNNER_TEMP/alsalkeen.apk"
 
       - name: Certificate fingerprint
