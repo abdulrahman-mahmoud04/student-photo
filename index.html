@@ -299,15 +299,15 @@ footer b{color:#3d4d5c}
       <div class="num">1</div>
       <div>
         <h2>الصورة الشخصية</h2>
-        <p class="hint">صورة حديثة بكاميرا الموبايل، الوش بس، على خلفية بيضا. الأداة هتظبطها لوحدها.</p>
+        <p class="hint">ارفع صورة حديثة من الاستوديو، أو خدها بالكاميرا دلوقتي. الوش لوحده على خلفية بيضا، والأداة هتظبطها لوحدها.</p>
       </div>
     </div>
 
     <div class="drop" id="photoDrop">
-      <input type="file" id="photoInput" accept="image/jpeg,image/png,image/*">
+      <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*">
       <span class="ic">📷</span>
-      <div class="t" id="photoDropT">اختار صورتك</div>
-      <div class="s" id="photoDropS">من الاستوديو أو الكاميرا — JPG أو PNG</div>
+      <div class="t" id="photoDropT">ارفع صورتك</div>
+      <div class="s" id="photoDropS">من الاستوديو أو الكاميرا — JPG أو PNG أو WEBP</div>
     </div>
 
     <div class="prog" id="photoProg"><span class="spin2"></span><span><span id="progText">بنجهّز الموديل…</span><span class="prog-note">أول مرة بتنزّل موديلات التحليل، فبتاخد وقت أطول (يمكن نص دقيقة). بعد كده بتبقى أسرع بكتير.</span></span></div>
@@ -324,7 +324,7 @@ footer b{color:#3d4d5c}
 
     <div class="checks" id="photoChecks"></div>
 
-    <button class="btn ghost" id="photoRedo" style="display:none;margin-top:11px">اعملها تاني / اختار صورة تانية</button>
+    <button class="btn ghost" id="photoRedo" style="display:none;margin-top:11px">اعملها تاني / ارفع صورة تانية</button>
 
     <div class="sep"></div>
     <div class="grid2">
@@ -352,7 +352,7 @@ footer b{color:#3d4d5c}
       <div class="num">2</div>
       <div>
         <h2>صورة البطاقة</h2>
-        <p class="hint">صوّر وش البطاقة وضهرها. الأداة تقص البطاقة من الصورة، تعدّل الميل، وتجمّع الوشين في صفحة A4 واحدة.</p>
+        <p class="hint">ارفع صورة وش البطاقة وضهرها من الاستوديو، أو صوّرهم دلوقتي. الأداة تقصّ البطاقة، تعدّل الميل، وتجمّع الوشين في صفحة A4 واحدة.</p>
       </div>
     </div>
 
@@ -982,13 +982,16 @@ async function handlePhoto(file){
     await updatePhotoOutput();
   }catch(e){
     S.photo=null;
+    var isHeic=/hei[cf]/i.test(file.type||'')||/\.(heic|heif)$/i.test(file.name||'');
     var msg=(String(e&&e.message)==='type')
       ?'الملف ده مش صورة. اختار JPG أو PNG.'
-      :'مش عارفين نقرا الصورة دي. جرّب صورة تانية من الاستوديو.';
+      :(isHeic
+        ?'الصورة بصيغة HEIC بتاعة الآيفون، والمتصفح ده مش عارف يقراها. من الاستوديو اختار «تنزيل بصيغة JPG» أو حوّلها لـJPG وارفعها تاني.'
+        :'مش عارفين نقرا الصورة دي. جرّب صورة تانية من الاستوديو.');
     addChk($('photoChecks'),'err','مشكلة في الصورة',msg);
   }finally{
     prog.classList.remove('show');
-    $('photoDropT').textContent='اختار صورة تانية';
+    $('photoDropT').textContent='ارفع صورة تانية';
     PHOTO_BUSY=false;
     refreshAll();
   }
@@ -1121,6 +1124,11 @@ function mountCardModule(){
   try{
     S.cp=window.CardPage.mount(el,{
       opencvSrc:'card-page/vendor/opencv.js',
+      labels:Object.assign({},window.CardPage.labels,{
+        pick:'ارفع صورة',
+        retake:'غيّر الصورة',
+        hint:'ارفع صورة واضحة للبطاقة، أو صوّرها بالكاميرا. خليها كاملة ومن غير انعكاس.'
+      }),
       pdf:{dpi:300,quality:0.92,fileName:'id-card.pdf'},
       onChange:function(st){
         var res=el.querySelector('.cp-result');
@@ -1134,6 +1142,8 @@ function mountCardModule(){
         refreshAll();
       },
       onError:function(){
+        if(S.cardErr){var t0=$('cardProgT');if(t0)t0.textContent=S.cardErr;$('cardProg').classList.add('show','warn');
+          addChk($('cardChecks'),'err','مشكلة في صورة البطاقة',S.cardErr);S.cardErr=null;return;}
         if(!(window.cv&&window.cv.Mat)){
           var t=$('cardProgT');
           if(t)t.textContent='مقدرناش نحمّل أداة معالجة البطاقة. اتأكد إن الصفحة حمّلت كاملة وجرّب تحديث الصفحة، أو ارفع PDF جاهز تحت.';
@@ -1143,8 +1153,91 @@ function mountCardModule(){
     });
     var res0=el.querySelector('.cp-result');
     if(res0)res0.style.display='none';
+    fixCardInputs(el);
     mirrorCardProgress();
   }catch(e){S.cp=null;}
+}
+/* لو الطالب رفع سكان أو سكرين شوت للبطاقة على صفحة بيضا، الكشف بيرجع إطار احتياطي
+   بياخد الصفحة كلها. هنا بنقصّ على حدود المحتوى ونوسّعها لنسبة البطاقة. */
+function scanBBox(img){
+  var sc=Math.min(1,1200/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));
+  var w=Math.round((img.naturalWidth||img.width)*sc), h=Math.round((img.naturalHeight||img.height)*sc);
+  var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  var cx=cv.getContext('2d');cx.drawImage(img,0,0,w,h);
+  var d;
+  try{d=cx.getImageData(0,0,w,h).data;}catch(e){return null;}
+  function patch(x0,y0){var r=0,g=0,b=0,n=0;
+    for(var y=y0;y<y0+8&&y<h;y++)for(var x=x0;x<x0+8&&x<w;x++){var i=(y*w+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
+    return [r/n,g/n,b/n];}
+  var c1=patch(0,0),c2=patch(w-8,0),c3=patch(0,h-8),c4=patch(w-8,h-8);
+  var bg=[0,1,2].map(function(k){return (c1[k]+c2[k]+c3[k]+c4[k])/4;});
+  var minX=w,minY=h,maxX=-1,maxY=-1;
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
+    var i=(y*w+x)*4;
+    if(Math.abs(d[i]-bg[0])>12||Math.abs(d[i+1]-bg[1])>12||Math.abs(d[i+2]-bg[2])>12){
+      if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+    }
+  }
+  if(maxX<0)return null;
+  return {x:minX/sc,y:minY/sc,w:(maxX-minX+1)/sc,h:(maxY-minY+1)/sc,W:w/sc,H:h/sc};
+}
+function fallbackQuadFromScan(img){
+  var b=scanBBox(img);
+  if(!b)return null;
+  var asp=1.5852;
+  var marginX=b.W-b.w, marginY=b.H-b.h;
+  if(marginX/b.W<0.06&&marginY/b.H<0.06)return null;   // مفيش هوامش، سيب الإطار الاحتياطي
+  var cx=b.x+b.w/2, cy=b.y+b.h/2, w=b.w*1.02, h=w/asp;
+  if(h<b.h*1.02){h=b.h*1.02;w=h*asp;}
+  if(w>b.W){w=b.W;h=w/asp;}
+  if(h>b.H){h=b.H;w=h*asp;}
+  var x=Math.max(0,Math.min(b.W-w,cx-w/2)), y=Math.max(0,Math.min(b.H-h,cy-h/2));
+  return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+}
+function fixCardInputs(el){
+  el.addEventListener('change',function(ev){
+    var inp=ev.target;
+    if(!inp||inp.type!=='file')return;
+    var f=inp.files&&inp.files[0];
+    if(!f)return;
+    ev.stopPropagation();ev.preventDefault();
+    var slot=inp.closest?inp.closest('.cp-slot'):null;
+    var side=slot?slot.getAttribute('data-side'):'front';
+    inp.value='';
+    if(/hei[cf]/i.test(f.type||'')||/\.(heic|heif)$/i.test(f.name||'')){
+      var m='الصورة بصيغة HEIC بتاعة الآيفون، والمتصفح ده مش عارف يقراها. من الاستوديو اختار «تنزيل بصيغة JPG» أو حوّلها لـJPG وارفعها تاني.';
+      var t=$('cardProgT');if(t)t.textContent=m;
+      $('cardProg').classList.add('show','warn');
+      addChk($('cardChecks'),'err','صيغة مش مدعومة',m);
+      return;
+    }
+    loadImgFromFile(f).then(function(img){
+      var FW=img.naturalWidth||img.width, FH=img.naturalHeight||img.height;
+      return S.cp.setImage(side,f).then(function(res){
+        var q=res&&res.quad?res.quad.map(function(pt){return Array.isArray(pt)?pt:[pt.x,pt.y];}):null;
+        var big=res&&res.method==='fallback';
+        if(q&&q.length===4){
+          var a=0;
+          for(var i=0;i<4;i++){var j=(i+1)%4;a+=q[i][0]*q[j][1]-q[j][0]*q[i][1];}
+          if(Math.abs(a/2)>0.9*FW*FH)big=true;
+        }
+        if(big){
+          var nb=fallbackQuadFromScan(img);
+          if(nb)return S.cp.setQuad(side,nb);
+        }
+        return res;
+      });
+    }).catch(function(){
+      var m='مش عارفين نقرا الصورة دي. جرّب JPG أو PNG.';
+      var t=$('cardProgT');if(t)t.textContent=m;
+      $('cardProg').classList.add('show','warn');
+      addChk($('cardChecks'),'err','مشكلة في صورة البطاقة',m);
+    });
+  },true);
+  [].forEach.call(el.querySelectorAll('input.cp-file'),function(i){
+    i.removeAttribute('capture');
+    i.setAttribute('accept','image/jpeg,image/png,image/webp,image/heic,image/heif,image/*');
+  });
 }
 function mirrorCardProgress(){
   var st=document.querySelector('#cardPageRoot .cp-status');
@@ -1358,7 +1451,7 @@ function resetPhoto(){
   $('compare').style.display='none';
   $('photoChecks').innerHTML='';
   $('photoRedo').style.display='none';
-  $('photoDropT').textContent='اختار صورتك';
+  $('photoDropT').textContent='ارفع صورتك';
   refreshAll();
   $('photoInput').click();
 }
