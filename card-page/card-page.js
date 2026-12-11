@@ -48,6 +48,7 @@
     singleSideNote: 'صورة واحدة: ستُوسَّط في الصفحة',
     loadError: 'تعذّر تحميل أداة المعالجة. تأكّد من وجود ملف opencv.js في المسار المحدد.',
     imageError: 'تعذّر قراءة الصورة، جرّب صورة أخرى.',
+    heicError: 'الصورة بصيغة HEIC بتاعة الآيفون، والمتصفح ده مش عارف يقراها. من الاستوديو اختار «تنزيل بصيغة JPG» أو حوّلها لـJPG وارفعها تاني.',
     pdfError: 'تعذّر إنشاء ملف PDF.'
   };
 
@@ -823,7 +824,8 @@
       var pickBtn = h('button', 'cp-btn cp-pick', L.pick);
       pickBtn.type = 'button';
       var input = document.createElement('input');
-      input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'environment');
+      input.type = 'file';
+      input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,image/*';
       input.className = 'cp-file';
       var hint = h('span', 'cp-hint', L.hint);
       empty.appendChild(pickBtn); empty.appendChild(input); empty.appendChild(hint);
@@ -1130,7 +1132,9 @@
             return { quad: s.quad, score: det.score, method: det.method, rotation: s.deskew };
           });
         }).catch(function (err) {
-          setStatus(L.imageError);
+          var nm = (fileOrSource && fileOrSource.name) || '';
+          var ty = (fileOrSource && fileOrSource.type) || '';
+          setStatus((/hei[cf]/i.test(ty) || /\.(heic|heif)$/i.test(nm)) ? L.heicError : L.imageError);
           if (typeof opts.onError === 'function') { try { opts.onError(err); } catch (e) {} }
           throw err;
         });

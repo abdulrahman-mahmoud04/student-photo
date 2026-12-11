@@ -1,6 +1,6 @@
 /* كاش بسيط بيخلّي الصفحة تفتح أوفلاين بعد أول زيارة.
    لو عدّلت الموقع وغيّرت رقم النسخة، الكاش القديم بيتمسح. */
-var CACHE='exam-photo-v4';
+var CACHE='exam-photo-v5';
 
 self.addEventListener('install',function(e){
   self.skipWaiting();
