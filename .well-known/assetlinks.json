@@ -1,8 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "app.vercel.alsalkeen.twa",
-    "sha256_cert_fingerprints": ["3C:8A:C6:6D:83:4B:E1:1B:2E:BC:C7:EB:2C:51:1D:D6:1B:2F:E0:49:2C:5E:27:CF:D8:61:F9:84:A3:E8:39:BA"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.alsalkeen.twa",
+      "sha256_cert_fingerprints": [
+        "73:6C:24:29:66:00:32:23:81:E8:0A:64:A9:C3:28:A6:F6:26:4A:DC:DF:E5:EF:0A:E3:3F:DD:36:4A:90:11:D0",
+        "3C:8A:C6:6D:83:4B:E1:1B:2E:BC:C7:EB:2C:51:1D:D6:1B:2F:E0:49:2C:5E:27:CF:D8:61:F9:84:A3:E8:39:BA"
+      ]
+    }
   }
-}]
+]
