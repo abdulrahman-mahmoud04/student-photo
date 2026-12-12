@@ -61,14 +61,15 @@ jobs:
           KS_IN: ${{ inputs.keystore_pass }}
           KEY_IN: ${{ inputs.key_pass }}
           KS_COMMITTED_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KS_SECRET_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           set -e
-          if [ -f twa/alsalkeen-signing.jks ] && [ -n "$KS_COMMITTED_PASS" ]; then
-            cp twa/alsalkeen-signing.jks "$RUNNER_TEMP/android.keystore"
+          if [ -n "$KS_SECRET_B64" ] && [ -n "$KS_COMMITTED_PASS" ]; then
+            printf '%s' "$KS_SECRET_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             echo "KS_PASS=$KS_COMMITTED_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASS=$KS_COMMITTED_PASS" >> "$GITHUB_ENV"
             echo "USING_EXISTING_KEY=yes" >> "$GITHUB_ENV"
-            echo "Using the keystore committed in the repository, password from the KEYSTORE_PASS secret."
+            echo "Using the keystore from the KEYSTORE_B64 secret, password from the KEYSTORE_PASS secret."
           elif [ -n "$KS_B64" ]; then
             printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/android.keystore"
             echo "KS_PASS=$KS_IN" >> "$GITHUB_ENV"
